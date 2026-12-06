@@ -523,6 +523,12 @@ jobs:
           for c in UBSAN KASAN KFENCE DEBUG_LIST SCHED_DEBUG SCHEDSTATS INIT_ON_ALLOC_DEFAULT_ON KCOV DEBUG_INFO DEBUG_INFO_BTF; do
             printf "%-28s %s\n" "$c" "$(grep -E \"^# CONFIG_${c} is not set|^CONFIG_${c}=\" "$DEFCONFIG" | head -1)";
           done
+          echo "=== 恢复原版非插桩项（去掉无关新增）==="
+          $K --file "$DEFCONFIG" -e INIT_ON_ALLOC_DEFAULT_ON -e NTSYNC -e BBG -e DEFAULT_BBR -e TCP_CONG_BBR --set-str DEFAULT_TCP_CONG bbr -d ZSMALLOC -d ZRAM -d KSM -d DEFAULT_CUBIC -d CRYPTO_LZO -d CRYPTO_842 -d CRYPTO_LZ4HC || true
+          sed -i 's/^CONFIG_TRANSPARENT_HUGEPAGE_ALWAYS=y/# CONFIG_TRANSPARENT_HUGEPAGE_ALWAYS is not set/' "$DEFCONFIG" || true
+          sed -i 's/^# CONFIG_TRANSPARENT_HUGEPAGE_MADVISE is not set/CONFIG_TRANSPARENT_HUGEPAGE_MADVISE=y/' "$DEFCONFIG" || true
+          grep -q '^CONFIG_TRANSPARENT_HUGEPAGE_MADVISE=y' "$DEFCONFIG" || echo 'CONFIG_TRANSPARENT_HUGEPAGE_MADVISE=y' >> "$DEFCONFIG"
+          echo "restored: $(grep -E '^CONFIG_(INIT_ON_ALLOC_DEFAULT_ON|DEFAULT_TCP_CONG|KSM|ZSMALLOC|NTSYNC|BBG)' "$DEFCONFIG" | tr '\n' ' ')"
           echo "=== 未动项抽查 ==="
           grep -E "^CONFIG_(HZ=|MODVERSIONS=|TRIM_UNUSED_KSYMS|DEVTMPFS=|CFI_CLANG=|LTO_CLANG)" "$DEFCONFIG" || true
           grep -E "^# CONFIG_TRIM_UNUSED_KSYMS" "$DEFCONFIG" || true
