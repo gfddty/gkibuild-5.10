@@ -1906,6 +1906,19 @@ jobs:
           for c in CONFIG_MQ_IOSCHED_KYBER CONFIG_IOSCHED_BFQ CONFIG_IOSCHED_DEADLINE; do setcfg "$c" y; done
           echo "=== 10) 关键项校验（必须全对，否则会卡logo）==="
           grep -E '^CONFIG_(DEVTMPFS|SYSVIPC|PID_NS|POSIX_MQUEUE|MODULES|KSU|KSU_SUSFS)=|^# CONFIG_TRIM_UNUSED_KSYMS|^CONFIG_HZ=|^CONFIG_DEFAULT_TCP_CONG|^CONFIG_ZRAM=|^CONFIG_ZSMALLOC=|^CONFIG_KSM=' "$D" || true
+      - name: 最终一次性对齐原版配置（仅保留插桩关闭）
+        if: ${{ inputs.phantom_cfg }}
+        working-directory: ${{ env.KERNEL_ROOT }}
+        run: |
+          set -eo pipefail
+          cp "$GITHUB_WORKSPACE/config/phantom_defconfig" "$DEFCONFIG"
+          K=common/scripts/config
+          # 只关插桩/调试（这就是唯一改动）
+          $K --file "$DEFCONFIG" -d UBSAN -d KASAN -d KFENCE -d DEBUG_LIST -d SCHED_DEBUG -d SCHEDSTATS -d INIT_ON_ALLOC_DEFAULT_ON -d KCOV -d BUG_ON_DATA_CORRUPTION || true
+          echo "=== 核对：应只剩插桩项为 n ==="
+          for c in UBSAN KASAN KFENCE DEBUG_LIST SCHED_DEBUG SCHEDSTATS INIT_ON_ALLOC_DEFAULT_ON; do printf "%-28s %s\n" "$c" "$(grep -E \"^# CONFIG_${c} is not set|^CONFIG_${c}=\" "$DEFCONFIG" | head -1)"; done
+          echo "=== 未动项 ==="
+          grep -E "^CONFIG_(HZ=|DEFAULT_TCP_CONG|MODVERSIONS=|NTSYNC=|BBG=|KSM=|ZRAM=|ZSMALLOC=|TRANSPARENT_HUGEPAGE)" "$DEFCONFIG" || true
       - name: 最终 HZ=250（编译前，覆盖所有来源）
         working-directory: ${{ env.KERNEL_ROOT }}
         run: |
