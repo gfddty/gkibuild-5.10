@@ -506,6 +506,26 @@ jobs:
           set -eo pipefail
           cp "$GITHUB_WORKSPACE/config/phantom_defconfig" "$KERNEL_ROOT/common/arch/arm64/configs/gki_defconfig"
           echo "phantom config applied: $(grep -E '^CONFIG_HZ=' "$KERNEL_ROOT/common/arch/arm64/configs/gki_defconfig") $(grep -E '^# CONFIG_TRIM_UNUSED_KSYMS' "$KERNEL_ROOT/common/arch/arm64/configs/gki_defconfig")"
+      - name: 仅关闭调试插桩（不动其它任何配置）
+        if: ${{ inputs.phantom_cfg }}
+        working-directory: ${{ env.KERNEL_ROOT }}
+        run: |
+          set -eo pipefail
+          K=common/scripts/config
+          # 只关插桩类；不动 HZ/调度/网络/内存/zram/THP/KSM/符号/CFI/LTO
+          $K --file "$DEFCONFIG" \
+             -d UBSAN -d UBSAN_TRAP -d UBSAN_SANITIZE_ALL -d UBSAN_BOUNDS -d UBSAN_ARRAY_BOUNDS -d UBSAN_LOCAL_BOUNDS \
+             -d KASAN -d KASAN_HW_TAGS -d KASAN_GENERIC -d KFENCE \
+             -d DEBUG_LIST -d SCHED_DEBUG -d SCHEDSTATS \
+             -d INIT_ON_ALLOC_DEFAULT_ON -d INIT_ON_FREE_DEFAULT_ON \
+             -d KCOV -d DEBUG_INFO -d DEBUG_INFO_DWARF4 -d DEBUG_INFO_BTF || true
+          echo "=== 关闭后核对（应全为 not set）==="
+          for c in UBSAN KASAN KFENCE DEBUG_LIST SCHED_DEBUG SCHEDSTATS INIT_ON_ALLOC_DEFAULT_ON KCOV DEBUG_INFO DEBUG_INFO_BTF; do
+            printf "%-28s %s\n" "$c" "$(grep -E \"^# CONFIG_${c} is not set|^CONFIG_${c}=\" "$DEFCONFIG" | head -1)";
+          done
+          echo "=== 未动项抽查 ==="
+          grep -E "^CONFIG_(HZ=|MODVERSIONS=|TRIM_UNUSED_KSYMS|DEVTMPFS=|CFI_CLANG=|LTO_CLANG)" "$DEFCONFIG" || true
+          grep -E "^# CONFIG_TRIM_UNUSED_KSYMS" "$DEFCONFIG" || true
       - name: 应用 Stock Config 伪装
         run: |
           STOCK_SRC="$GITHUB_WORKSPACE/config/stock_defconfig"
