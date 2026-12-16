@@ -456,6 +456,22 @@ jobs:
           echo "REMOTE_BRANCH=$REMOTE_BRANCH" >> $GITHUB_ENV
           echo "TAG_FALLBACK=$TAG_FALLBACK" >> $GITHUB_ENV
 
+      - name: 切换到 Linux 5.10.269 原版源码（phantom 同版本）
+        if: ${{ inputs.phantom_cfg }}
+        working-directory: ${{ env.KERNEL_ROOT }}
+        run: |
+          set -eo pipefail
+          rm -rf common.269
+          git init common.269
+          git -C common.269 remote add origin https://github.com/ramabondanp/android_kernel_common-5.10.git
+          git -C common.269 fetch --depth=1 origin d72835a035c6abebc8128a3850df7bac67eee580
+          git -C common.269 checkout --detach FETCH_HEAD
+          echo "5.10.269 source: $(make -s -C common.269 kernelversion)"
+          grep -E '^(VERSION|PATCHLEVEL|SUBLEVEL)[[:space:]]*=' common.269/Makefile | head -3
+          rm -rf common
+          mv common.269 common
+          test -f common/arch/arm64/configs/gki_defconfig
+
       - name: 替换为 Star-ZER0 已注册 KMI 源码树（兼容厂商模块）
         if: ${{ inputs.use_kmi_tree }}
         run: |
@@ -1906,19 +1922,34 @@ jobs:
           for c in CONFIG_MQ_IOSCHED_KYBER CONFIG_IOSCHED_BFQ CONFIG_IOSCHED_DEADLINE; do setcfg "$c" y; done
           echo "=== 10) 关键项校验（必须全对，否则会卡logo）==="
           grep -E '^CONFIG_(DEVTMPFS|SYSVIPC|PID_NS|POSIX_MQUEUE|MODULES|KSU|KSU_SUSFS)=|^# CONFIG_TRIM_UNUSED_KSYMS|^CONFIG_HZ=|^CONFIG_DEFAULT_TCP_CONG|^CONFIG_ZRAM=|^CONFIG_ZSMALLOC=|^CONFIG_KSM=' "$D" || true
-      - name: 最终一次性对齐原版配置（仅保留插桩关闭）
+      - name: 最终一次性对齐原版配置 + 全量优化（5.10.269 报告清单）
         if: ${{ inputs.phantom_cfg }}
         working-directory: ${{ env.KERNEL_ROOT }}
         run: |
           set -eo pipefail
           cp "$GITHUB_WORKSPACE/config/phantom_defconfig" "$DEFCONFIG"
           K=common/scripts/config
-          # 只关插桩/调试（这就是唯一改动）
-          $K --file "$DEFCONFIG" -d UBSAN -d KASAN -d KFENCE -d DEBUG_LIST -d SCHED_DEBUG -d SCHEDSTATS -d INIT_ON_ALLOC_DEFAULT_ON -d KCOV -d BUG_ON_DATA_CORRUPTION || true
-          echo "=== 核对：应只剩插桩项为 n ==="
-          for c in UBSAN KASAN KFENCE DEBUG_LIST SCHED_DEBUG SCHEDSTATS INIT_ON_ALLOC_DEFAULT_ON; do printf "%-28s %s\n" "$c" "$(grep -E \"^# CONFIG_${c} is not set|^CONFIG_${c}=\" "$DEFCONFIG" | head -1)"; done
-          echo "=== 未动项 ==="
-          grep -E "^CONFIG_(HZ=|DEFAULT_TCP_CONG|MODVERSIONS=|NTSYNC=|BBG=|KSM=|ZRAM=|ZSMALLOC=|TRANSPARENT_HUGEPAGE)" "$DEFCONFIG" || true
+          # ---- P0/P1/P2：关掉分析报告里全部调试/插桩项 ----
+          $K --file "$DEFCONFIG" -d UBSAN -d UBSAN_TRAP -d UBSAN_SANITIZE_ALL -d UBSAN_BOUNDS -d UBSAN_ARRAY_BOUNDS -d UBSAN_LOCAL_BOUNDS \
+             -d KASAN -d KASAN_HW_TAGS -d KFENCE -d DEBUG_LIST -d SCHED_DEBUG -d SCHEDSTATS -d SCHED_INFO \
+             -d INIT_ON_ALLOC_DEFAULT_ON -d INIT_STACK_ALL_ZERO -d SHADOW_CALL_STACK -d PAGE_OWNER \
+             -d DEBUG_MEMORY_INIT -d BUG_ON_DATA_CORRUPTION -d KCOV \
+             -d IRQ_TIME_ACCOUNTING -d RCU_TRACE -d CPU_FREQ_STAT -d CPU_FREQ_TIMES -d DMABUF_SYSFS_STATS -d WQ_WATCHDOG || true
+          # ---- 可加项：KSM / THP ALWAYS / ZRAM / BBRv3 默认 / 默认 qdisc fq ----
+          $K --file "$DEFCONFIG" -e KSM -e TRANSPARENT_HUGEPAGE -e TRANSPARENT_HUGEPAGE_ALWAYS -d TRANSPARENT_HUGEPAGE_MADVISE || true
+          $K --file "$DEFCONFIG" -e ZRAM -e ZSMALLOC -e ZRAM_WRITEBACK \
+             -e CRYPTO_LZ4 -e CRYPTO_LZ4HC -e CRYPTO_ZSTD -e CRYPTO_LZO -e CRYPTO_842 \
+             -e CRYPTO_LZ4K -e CRYPTO_LZ4KD -e CRYPTO_LZ4K_OPLUS \
+             -e LZ4K_COMPRESS -e LZ4K_DECOMPRESS -e LZ4KD_COMPRESS -e LZ4KD_DECOMPRESS \
+             -e 842_COMPRESS -e 842_DECOMPRESS -e ZRAM_DEF_COMP_LZ4KD || true
+          for c in ZRAM_DEF_COMP_LZ4 ZRAM_DEF_COMP_LZ4HC ZRAM_DEF_COMP_LZO ZRAM_DEF_COMP_ZSTD ZRAM_DEF_COMP_842 ZRAM_DEF_COMP_LZ4K ZRAM_DEF_COMP_LZ4K_OPLUS ZRAM_DEF_COMP_LZORLE ZRAM_DEF_COMP_DEFLATE; do $K --file "$DEFCONFIG" -d "$c" || true; done
+          $K --file "$DEFCONFIG" --set-str ZRAM_DEF_COMP lz4kd || true
+          $K --file "$DEFCONFIG" -e TCP_CONG_ADVANCED -e TCP_CONG_BBR -e TCP_CONG_BBR3 -e DEFAULT_BBR3 -d DEFAULT_BBR --set-str DEFAULT_TCP_CONG bbr3 || true
+          $K --file "$DEFCONFIG" -e NET_SCH_DEFAULT -e DEFAULT_FQ -d DEFAULT_PFIFO_FAST -d DEFAULT_FQ_CODEL -d DEFAULT_CODEL -d DEFAULT_SFQ -d DEFAULT_FQ_PIE || true
+          echo "=== 核对：优化项 ==="
+          for c in UBSAN KASAN KFENCE DEBUG_LIST SCHED_DEBUG SCHEDSTATS INIT_ON_ALLOC_DEFAULT_ON INIT_STACK_ALL_ZERO SHADOW_CALL_STACK PAGE_OWNER; do printf "%-28s %s\n" "$c" "$(grep -E \"^# CONFIG_${c} is not set|^CONFIG_${c}=\" "$DEFCONFIG" | head -1)"; done
+          grep -E "^CONFIG_(KSM|ZRAM|ZSMALLOC|DEFAULT_TCP_CONG|TRANSPARENT_HUGEPAGE|HZ=|MODVERSIONS=|NTSYNC=|BBG=)" "$DEFCONFIG" || true
+
       - name: 最终 HZ=250（编译前，覆盖所有来源）
         working-directory: ${{ env.KERNEL_ROOT }}
         run: |
