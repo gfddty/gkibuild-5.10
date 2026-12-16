@@ -715,6 +715,7 @@ jobs:
               ;;
             "SukiSU")
               echo "添加 ${{ inputs.ksu_variant }}..."
+              test -d KernelSU || git clone --depth 1 -b builtin https://github.com/SukiSU-Nova/SukiSU-Nova KernelSU
               curl -LSs "https://raw.githubusercontent.com/SukiSU-Nova/SukiSU-Nova/main/kernel/setup.sh" | bash $BRANCH
               ;;
             "BakaSU")
@@ -742,6 +743,8 @@ jobs:
         if: (inputs.ksu_variant == 'SukiSU' || inputs.ksu_variant == 'SukiSU(40726)' || inputs.ksu_variant == 'SukiSU(40548)') && inputs.ksu_mode != '禁用KSU'
         working-directory: ${{ env.KERNEL_ROOT }}/KernelSU
         run: |
+          echo "[skip] SukiSU-Nova builtin: kernel/Makefile KSU_VERSION_FULL is native, no rewrite"
+          exit 0
           CUSTOM_TAG="${{ vars.MANAGER_STR }}"
 
           # main 使用 Kbuild，builtin 与部分固定旧版本使用 Makefile。
@@ -1929,6 +1932,10 @@ jobs:
           set -eo pipefail
           cp "$GITHUB_WORKSPACE/config/phantom_defconfig" "$DEFCONFIG"
           K=common/scripts/config
+          sed -i 's/^CONFIG_LOCALVERSION=.*/CONFIG_LOCALVERSION="-android12-phantom-gki"/' "$DEFCONFIG"
+          sed -i 's/^CONFIG_LOCALVERSION_AUTO=y/# CONFIG_LOCALVERSION_AUTO is not set/' "$DEFCONFIG" || true
+          sed -i 's/^CONFIG_MODULE_SCMVERSION=y/# CONFIG_MODULE_SCMVERSION is not set/' "$DEFCONFIG" || true
+          : > common/.scmversion
           # ---- P0/P1/P2：关掉分析报告里全部调试/插桩项 ----
           $K --file "$DEFCONFIG" -d UBSAN -d UBSAN_TRAP -d UBSAN_SANITIZE_ALL -d UBSAN_BOUNDS -d UBSAN_ARRAY_BOUNDS -d UBSAN_LOCAL_BOUNDS \
              -d KASAN -d KASAN_HW_TAGS -d KFENCE -d DEBUG_LIST -d SCHED_DEBUG -d SCHEDSTATS -d SCHED_INFO \
