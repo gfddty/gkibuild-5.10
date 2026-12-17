@@ -63,4 +63,5 @@ cs = re.sub(r'^CONFIG_LOCALVERSION=.*$', 'CONFIG_LOCALVERSION="-android12-phanto
 cs = cs.replace('CONFIG_LOCALVERSION_AUTO=y', '# CONFIG_LOCALVERSION_AUTO is not set')
 cs = cs.replace('CONFIG_MODULE_SCMVERSION=y', '# CONFIG_MODULE_SCMVERSION is not set')
 cfg.write_text(cs)
+Path("common/.scmversion").write_text("")
 print("BOOTPROBE patch applied: init/main.c markers + cmdline + localversion")
