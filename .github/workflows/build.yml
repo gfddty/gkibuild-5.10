@@ -112,6 +112,11 @@ on:
         required: false
         type: boolean
         default: false
+      stock_symbols:
+        description: "完全保留原机配置（不关调试/不开优化），保证导出符号 CRC 与原机一致，优先保证能开机"
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   build-kernel:
@@ -1952,6 +1957,14 @@ jobs:
           sed -i 's/^CONFIG_LOCALVERSION_AUTO=y/# CONFIG_LOCALVERSION_AUTO is not set/' "$DEFCONFIG" || true
           sed -i 's/^CONFIG_MODULE_SCMVERSION=y/# CONFIG_MODULE_SCMVERSION is not set/' "$DEFCONFIG" || true
           : > common/.scmversion
+          if [ "${{ inputs.stock_symbols }}" = "true" ]; then
+            echo "=== stock_symbols=true：原机配置逐项保留，不关调试/不开优化，只保函数符号 CRC 一致 ==="
+            # 只确保 KSU/SUSFS 与启动必需项开启，其余（KASAN/UBSAN/KFENCE/INIT_ON_ALLOC 等）全部保持原机值
+            $K --file "$DEFCONFIG" -e KSU -e KSU_SUSFS -e DEVTMPFS -e SYSVIPC -e PID_NS -e POSIX_MQUEUE -e BPF_STREAM_PARSER || true
+            echo "=== 核对：调试项应保持原机值（y） ==="
+            grep -E '^CONFIG_(KASAN|UBSAN|KFENCE|INIT_ON_ALLOC_DEFAULT_ON|SCHED_DEBUG|SLUB_DEBUG|HZ|LOCALVERSION|MODVERSIONS|TRIM_UNUSED_KSYMS)' "$DEFCONFIG" || true
+            exit 0
+          fi
           # ---- P0/P1/P2：关掉分析报告里全部调试/插桩项 ----
           $K --file "$DEFCONFIG" -d UBSAN -d UBSAN_TRAP -d UBSAN_SANITIZE_ALL -d UBSAN_BOUNDS -d UBSAN_ARRAY_BOUNDS -d UBSAN_LOCAL_BOUNDS \
              -d KASAN -d KASAN_HW_TAGS -d KFENCE -d DEBUG_LIST -d SCHED_DEBUG -d SCHEDSTATS -d SCHED_INFO \
