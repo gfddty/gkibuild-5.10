@@ -743,7 +743,23 @@ jobs:
         if: (inputs.ksu_variant == 'SukiSU' || inputs.ksu_variant == 'SukiSU(40726)' || inputs.ksu_variant == 'SukiSU(40548)') && inputs.ksu_mode != '禁用KSU'
         working-directory: ${{ env.KERNEL_ROOT }}/KernelSU
         run: |
-          echo "[skip] SukiSU-Nova builtin: kernel/Makefile KSU_VERSION_FULL is native, no rewrite"
+          set -eo pipefail
+          # SukiSU-Nova builtin 分支按提交数算 KSU_VERSION（30000+count-4001=30007），
+          # 与最新正式管理器 v3.0.0（versionCode 35000）不一致。这里固定为 35000 对齐，
+          # 让管理器首页不再提示版本不匹配。KSU_VERSION_FULL 保留原生字符串。
+          TARGET_KSU_VERSION=35000
+          if [ -f ./kernel/Kbuild ]; then
+            KBUILD_FILE="./kernel/Kbuild"
+          elif [ -f ./kernel/Makefile ]; then
+            KBUILD_FILE="./kernel/Makefile"
+          else
+            echo "::error::未找到 SukiSU 构建文件，无法固定版本"
+            exit 1
+          fi
+          sed -i -E "s/^KSU_VERSION[[:space:]]*:=.*/KSU_VERSION     := ${TARGET_KSU_VERSION}/" "$KBUILD_FILE"
+          sed -i -E "s/^[[:space:]]*KSU_VERSION[[:space:]]*=.*/    KSU_VERSION = ${TARGET_KSU_VERSION}/" "$KBUILD_FILE" || true
+          grep -n -E '^[[:space:]]*KSU_VERSION[[:space:]]*[:=]' "$KBUILD_FILE"
+          echo "已固定内核 KSU_VERSION=${TARGET_KSU_VERSION}，对齐 SukiSU-Nova v3.0.0 管理器"
           exit 0
           CUSTOM_TAG="${{ vars.MANAGER_STR }}"
 
