@@ -2019,6 +2019,22 @@ jobs:
           echo "bootlog_raw injected: $(wc -c < common/init/bootlog_raw.c) bytes"
           tail -2 common/init/Makefile
 
+      - name: 清洁模式：强制关闭 KMI 符号裁剪（保证能开机）
+        if: ${{ inputs.safe_mode }}
+        working-directory: ${{ env.KERNEL_ROOT }}
+        run: |
+          set -eo pipefail
+          K=common/scripts/config
+          $K --file "$DEFCONFIG" -d TRIM_UNUSED_KSYMS || true
+          $K --file "$DEFCONFIG" --set-str UNUSED_KSYMS_WHITELIST "" || true
+          for f in common/build.config.gki common/build.config.gki.aarch64 common/build.config.common; do
+            if [ -f "$f" ]; then sed -i 's/^TRIM_NONLISTED_KMI=.*/TRIM_NONLISTED_KMI=0/; s/^KMI_ENFORCED=.*/KMI_ENFORCED=0/' "$f" || true; fi
+          done
+          echo "TRIM_NONLISTED_KMI=0" >> $GITHUB_ENV
+          echo "KMI_ENFORCED=0" >> $GITHUB_ENV
+          echo "trim-check: $(grep -E '^# CONFIG_TRIM_UNUSED_KSYMS|^CONFIG_TRIM_UNUSED_KSYMS' "$DEFCONFIG" | head -1)"
+          grep -n 'TRIM_NONLISTED_KMI' common/build.config.gki.aarch64 | head -3 || true
+
       - name: 编译内核
         id: compile_kernel
         uses: nick-fields/retry@v4
