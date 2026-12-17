@@ -52,7 +52,7 @@ needle = 'CONFIG_CMDLINE="'
 for line in cs.splitlines():
     if line.startswith(needle) and line.endswith('"'):
         val = line[len(needle):-1]
-        extra = " loglevel=8 ignore_loglevel initcall_debug printk.time=1 panic_print=0x1f"
+        extra = " loglevel=8 ignore_loglevel initcall_debug printk.time=1 panic_print=0x1f pstore.compress=none"
         if "initcall_debug" not in val:
             cs = cs.replace(line, needle + val + extra + '"', 1)
         break
