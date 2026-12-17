@@ -528,7 +528,7 @@ jobs:
           cp "$GITHUB_WORKSPACE/config/phantom_defconfig" "$KERNEL_ROOT/common/arch/arm64/configs/gki_defconfig"
           echo "phantom config applied: $(grep -E '^CONFIG_HZ=' "$KERNEL_ROOT/common/arch/arm64/configs/gki_defconfig") $(grep -E '^# CONFIG_TRIM_UNUSED_KSYMS' "$KERNEL_ROOT/common/arch/arm64/configs/gki_defconfig")"
       - name: 仅关闭调试插桩（不动其它任何配置）
-        if: ${{ inputs.phantom_cfg }}
+        if: ${{ inputs.phantom_cfg && !inputs.safe_mode }}
         working-directory: ${{ env.KERNEL_ROOT }}
         run: |
           set -eo pipefail
@@ -1899,6 +1899,7 @@ jobs:
           echo "final HZ: $(grep -E '^CONFIG_HZ' "$DEFCONFIG" | tr '\n' ' ')"
           echo "boot-critical: $(grep -E '^CONFIG_(DEVTMPFS|SYSVIPC|POSIX_MQUEUE|PID_NS|BPF_STREAM_PARSER)=' "$DEFCONFIG" | tr '\n' ' ')"
       - name: 原版配置为基座 + 全量优化（保留 TRIM 关闭，保证可开机）
+        if: ${{ !inputs.safe_mode }}
         run: |
           set -eo pipefail
           cd "$KERNEL_ROOT"
@@ -1947,7 +1948,7 @@ jobs:
           echo "=== 10) 关键项校验（必须全对，否则会卡logo）==="
           grep -E '^CONFIG_(DEVTMPFS|SYSVIPC|PID_NS|POSIX_MQUEUE|MODULES|KSU|KSU_SUSFS)=|^# CONFIG_TRIM_UNUSED_KSYMS|^CONFIG_HZ=|^CONFIG_DEFAULT_TCP_CONG|^CONFIG_ZRAM=|^CONFIG_ZSMALLOC=|^CONFIG_KSM=' "$D" || true
       - name: 最终一次性对齐原版配置 + 全量优化（5.10.269 报告清单）
-        if: ${{ inputs.phantom_cfg }}
+        if: ${{ inputs.phantom_cfg && !inputs.safe_mode }}
         working-directory: ${{ env.KERNEL_ROOT }}
         run: |
           set -eo pipefail
@@ -1998,6 +1999,17 @@ jobs:
           $K --file "$DEFCONFIG" --set-val HZ 250 || true
           $K --file "$DEFCONFIG" -e HZ_250 -d HZ_300 -d HZ_100 -d HZ_1000 || true
           echo "HZ now: $(grep -E '^CONFIG_HZ' "$DEFCONFIG" | tr '\n' ' ')"
+      - name: 注入开机日志探针（BOOTPROBE / initcall_debug / pstore）
+        working-directory: ${{ env.KERNEL_ROOT }}
+        run: |
+          set -euo pipefail
+          python3 "$GITHUB_WORKSPACE/bootdiag_patch.py"
+          echo "BOOTPROBE markers: $(grep -c 'BOOTPROBE:' common/init/main.c)"
+          K=common/scripts/config
+          $K --file "$DEFCONFIG" -e PSTORE -e PSTORE_CONSOLE -e PSTORE_RAM -e PSTORE_PMSG -e PRINTK_TIME -e CMDLINE_EXTEND || true
+          echo "DIAG CMDLINE: $(grep '^CONFIG_CMDLINE=' "$DEFCONFIG")"
+          echo "DIAG PSTORE: $(grep -E '^CONFIG_PSTORE(=|_)' "$DEFCONFIG" | tr '\n' ' ')"
+
       - name: 编译内核
         id: compile_kernel
         uses: nick-fields/retry@v4
