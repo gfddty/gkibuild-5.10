@@ -1961,6 +1961,8 @@ jobs:
             echo "=== stock_symbols=true：原机配置逐项保留，不关调试/不开优化，只保函数符号 CRC 一致 ==="
             # 只确保 KSU/SUSFS 与启动必需项开启，其余（KASAN/UBSAN/KFENCE/INIT_ON_ALLOC 等）全部保持原机值
             $K --file "$DEFCONFIG" -e KSU -e KSU_SUSFS -e DEVTMPFS -e SYSVIPC -e PID_NS -e POSIX_MQUEUE -e BPF_STREAM_PARSER || true
+            # 原机开启、且会影响 vendor 模块/ABI 的项必须原样保留
+            $K --file "$DEFCONFIG" -e BBG -e NTSYNC -e TCP_CONG_BBR3 || true
             echo "=== 核对：调试项应保持原机值（y） ==="
             grep -E '^CONFIG_(KASAN|UBSAN|KFENCE|INIT_ON_ALLOC_DEFAULT_ON|SCHED_DEBUG|SLUB_DEBUG|HZ|LOCALVERSION|MODVERSIONS|TRIM_UNUSED_KSYMS)' "$DEFCONFIG" || true
             exit 0
