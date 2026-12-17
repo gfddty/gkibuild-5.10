@@ -58,5 +58,9 @@ for line in cs.splitlines():
         break
 else:
     raise SystemExit("CONFIG_CMDLINE line not found")
+import re
+cs = re.sub(r'^CONFIG_LOCALVERSION=.*$', 'CONFIG_LOCALVERSION="-android12-phantom-gki"', cs, flags=re.M)
+cs = cs.replace('CONFIG_LOCALVERSION_AUTO=y', '# CONFIG_LOCALVERSION_AUTO is not set')
+cs = cs.replace('CONFIG_MODULE_SCMVERSION=y', '# CONFIG_MODULE_SCMVERSION is not set')
 cfg.write_text(cs)
-print("BOOTPROBE patch applied: init/main.c markers + cmdline")
+print("BOOTPROBE patch applied: init/main.c markers + cmdline + localversion")
