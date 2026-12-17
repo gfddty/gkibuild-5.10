@@ -140,6 +140,11 @@ on:
         required: false
         type: boolean
         default: false
+      stock_symbols:
+        description: "完全保留原机配置不改动（保证 vendor 模块符号 CRC 一致，优先能开机）"
+        required: false
+        type: boolean
+        default: false
       droidspaces_ntsync:
         description: "启用 Droidspaces 容器 NTSync 支持（需启用 Droidspaces）"
         required: false
@@ -252,6 +257,7 @@ jobs:
       safe_mode: ${{ inputs.safe_mode || false }}
       use_kmi_tree: ${{ inputs.use_kmi_tree || false }}
       phantom_cfg: ${{ inputs.phantom_cfg || false }}
+      stock_symbols: ${{ inputs.stock_symbols || false }}
 
   get-ksu-manager:
     uses: ./.github/workflows/get-manager.yml
