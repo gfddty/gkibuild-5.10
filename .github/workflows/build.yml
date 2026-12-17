@@ -2010,6 +2010,15 @@ jobs:
           echo "DIAG CMDLINE: $(grep '^CONFIG_CMDLINE=' "$DEFCONFIG")"
           echo "DIAG PSTORE: $(grep -E '^CONFIG_PSTORE(=|_)' "$DEFCONFIG" | tr '\n' ' ')"
 
+      - name: 注入原始块日志记录器（bootlog_raw）
+        working-directory: ${{ env.KERNEL_ROOT }}
+        run: |
+          set -euo pipefail
+          cp "$GITHUB_WORKSPACE/bootlog_raw.c" common/init/bootlog_raw.c
+          grep -q 'bootlog_raw.o' common/init/Makefile || echo 'obj-y += bootlog_raw.o' >> common/init/Makefile
+          echo "bootlog_raw injected: $(wc -c < common/init/bootlog_raw.c) bytes"
+          tail -2 common/init/Makefile
+
       - name: 编译内核
         id: compile_kernel
         uses: nick-fields/retry@v4
