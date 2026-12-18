@@ -1970,6 +1970,12 @@ jobs:
               $K --file "$DEFCONFIG" -d KSU_SUSFS || true
               echo "SUSFS disabled: $(grep -c KSU_SUSFS "$DEFCONFIG" || true) lines left"
             fi
+            if [ "${{ inputs.ksu_mode }}" = "禁用KSU" ]; then
+              # 纯原版对照：把 phantom_defconfig 里继承的 KernelSU 项也全部去掉
+              sed -i '/^CONFIG_KSU/d; /^# CONFIG_KSU.* is not set$/d' "$DEFCONFIG"
+              $K --file "$DEFCONFIG" -d KSU || true
+              echo "KSU disabled for pure-stock control build: $(grep -c '^CONFIG_KSU' "$DEFCONFIG" || true) lines left"
+            fi
             # 原机开启、且会影响 vendor 模块/ABI 的项必须原样保留
             $K --file "$DEFCONFIG" -e BBG -e NTSYNC -e TCP_CONG_BBR3 || true
             echo "=== 核对：调试项应保持原机值（y） ==="
