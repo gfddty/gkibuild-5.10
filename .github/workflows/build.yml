@@ -1082,6 +1082,7 @@ jobs:
           echo "=== 优化配置应用完成 ==="
 
       - name: 修复 SUSFS fs/stat.c（5.10.276 上下文漂移）
+        if: inputs.enable_susfs
         run: |
           set -euo pipefail
           echo "=== 修复 SUSFS fs/stat.c vfs_statx ==="
@@ -1960,7 +1961,15 @@ jobs:
           if [ "${{ inputs.stock_symbols }}" = "true" ]; then
             echo "=== stock_symbols=true：原机配置逐项保留，不关调试/不开优化，只保函数符号 CRC 一致 ==="
             # 只确保 KSU/SUSFS 与启动必需项开启，其余（KASAN/UBSAN/KFENCE/INIT_ON_ALLOC 等）全部保持原机值
-            $K --file "$DEFCONFIG" -e KSU -e KSU_SUSFS -e DEVTMPFS -e SYSVIPC -e PID_NS -e POSIX_MQUEUE -e BPF_STREAM_PARSER || true
+            $K --file "$DEFCONFIG" -e KSU -e DEVTMPFS -e SYSVIPC -e PID_NS -e POSIX_MQUEUE -e BPF_STREAM_PARSER || true
+            if [ "${{ inputs.enable_susfs }}" = "true" ]; then
+              $K --file "$DEFCONFIG" -e KSU_SUSFS || true
+            else
+              # 禁用 SUSFS：把 phantom_defconfig 里继承的全部 SUSFS 项一并去掉
+              sed -i '/^CONFIG_KSU_SUSFS/d; /^# CONFIG_KSU_SUSFS.* is not set$/d' "$DEFCONFIG"
+              $K --file "$DEFCONFIG" -d KSU_SUSFS || true
+              echo "SUSFS disabled: $(grep -c KSU_SUSFS "$DEFCONFIG" || true) lines left"
+            fi
             # 原机开启、且会影响 vendor 模块/ABI 的项必须原样保留
             $K --file "$DEFCONFIG" -e BBG -e NTSYNC -e TCP_CONG_BBR3 || true
             echo "=== 核对：调试项应保持原机值（y） ==="
